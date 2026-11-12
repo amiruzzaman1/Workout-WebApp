@@ -5,6 +5,7 @@ import { Image, ScrollView, Text, View } from 'react-native';
 import { BarChart } from '../../../../src/components/BarChart';
 import { ExerciseAnimation } from '../../../../src/components/ExerciseAnimation';
 import { GroupIcon } from '../../../../src/components/GroupIcon';
+import { MuscleMap } from '../../../../src/components/MuscleMap';
 import { gymPhotoFor } from '../../../../src/components/GymPhoto';
 import { Bullets, Button, Eyebrow, H1, P, Row, Screen, Section } from '../../../../src/components/ui';
 import { MACHINE_BY_KEY } from '../../../../src/data/machines';
@@ -73,6 +74,10 @@ export default function ExerciseDetail() {
           </Row>
         )}
       </View>
+
+      <Section title="Target muscles" icon="body-outline" color={A.over}>
+        <MuscleMap exercise={e} />
+      </Section>
 
       {machine && machine.setup.length > 0 && (
         <Row style={{ marginTop: 4 }}>
