@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Defs } from 'react-native-svg';
+import { Gloss, useGlossId } from './Gloss';
 import { confirm } from '../lib/confirm';
 import { startTimerNotification, stopTimerNotification, updateTimerNotification } from '../lib/notify';
 import { fmtDuration, todayISO, visitSeconds } from '../lib/progress';
@@ -592,6 +593,7 @@ export function TimeTrackerCard({ date }: { date: string }) {
  * of the ring is untracked time. Under it, each category with the tasks done in it.
  */
 export function TimeChart({ slices }: { slices: Slice[] }) {
+  const gloss = useGlossId();
   const total = slices.reduce((a, x) => a + x.min, 0);
   if (total <= 0) return null;
   const DAY = 24 * 60;
@@ -609,8 +611,9 @@ export function TimeChart({ slices }: { slices: Slice[] }) {
       <View style={st.chartBody}>
         <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
           <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+            <Defs>{slices.map((x, i) => <Gloss key={x.name} id={`${gloss}${i}`} color={x.color} from={[size, 0]} to={[0, size]} />)}</Defs>
             <Circle cx={size / 2} cy={size / 2} r={r} stroke="#262626" strokeWidth={stroke} fill="none" />
-            {slices.map((x) => {
+            {slices.map((x, i) => {
               const len = (x.min / (DAY * scale)) * circ;
               const seg = (
                 <Circle
@@ -618,7 +621,7 @@ export function TimeChart({ slices }: { slices: Slice[] }) {
                   cx={size / 2}
                   cy={size / 2}
                   r={r}
-                  stroke={x.color}
+                  stroke={`url(#${gloss}${i})`}
                   strokeWidth={stroke}
                   fill="none"
                   strokeDasharray={`${Math.max(len - gap, 1)} ${circ}`}

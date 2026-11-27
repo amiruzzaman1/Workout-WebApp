@@ -2,7 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, Path } from 'react-native-svg';
+import { Gloss, useGlossId } from './Gloss';
 import { todayISO, visitSeconds } from '../lib/progress';
 import { useStore } from '../lib/store';
 import { supabase } from '../lib/supabase';
@@ -89,13 +90,15 @@ function FocusBlock({ s, focus }: { s: Summary; focus: string[] }) {
   const pct = all > 0 ? Math.round((s.focus / all) * 100) : 0;
   const arc = 'M 14 100 A 86 86 0 0 1 186 100';
   const len = Math.PI * 86;
+  const gloss = useGlossId();
   return (
     <Card style={{ gap: 10, alignItems: 'center' }}>
       <HoverTip lines={[`Focus: ${fmtLong(s.focus)}`, `${pct}% of ${fmtLong(all)}`]}>
         <View style={{ width: 220, height: 121, alignItems: 'center', justifyContent: 'flex-end' }}>
           <Svg width={220} height={121} viewBox="0 0 200 110" style={StyleSheet.absoluteFill}>
+            <Defs><Gloss id={gloss} color={A.up} from={[14, 14]} to={[186, 100]} /></Defs>
             <Path d={arc} stroke="#262626" strokeWidth={16} strokeLinecap="round" fill="none" />
-            {pct > 0 && <Path d={arc} stroke={A.up} strokeWidth={16} strokeLinecap="round" fill="none" strokeDasharray={`${(len * pct) / 100} ${len}`} />}
+            {pct > 0 && <Path d={arc} stroke={`url(#${gloss})`} strokeWidth={16} strokeLinecap="round" fill="none" strokeDasharray={`${(len * pct) / 100} ${len}`} />}
           </Svg>
           <Text style={[st.big, { color: A.up }]}>{pct}%</Text>
           <Text style={st.small}>focus</Text>
@@ -123,17 +126,19 @@ function CategoryRing({ s }: { s: Summary }) {
   const round = 2 * Math.PI * R_;
   const gap = s.byCat.length > 1 ? 3 : 0;
   let at = 0;
+  const gloss = useGlossId();
   return (
     <Card style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
       <View style={{ width: 164, height: 164, alignItems: 'center', justifyContent: 'center' }}>
         <Svg width={164} height={164} viewBox="0 0 164 164" style={StyleSheet.absoluteFill}>
-          {s.byCat.map((c) => {
+          <Defs>{s.byCat.map((c, i) => <Gloss key={c.name} id={`${gloss}${i}`} color={colorOf(c.name)} from={[164, 0]} to={[0, 164]} />)}</Defs>
+          {s.byCat.map((c, i) => {
             const part = (c.min / total) * round;
             const start = at;
             at += part;
             return (
               <Circle
-                key={c.name} cx={82} cy={82} r={R_} fill="none" stroke={colorOf(c.name)} strokeWidth={18}
+                key={c.name} cx={82} cy={82} r={R_} fill="none" stroke={`url(#${gloss}${i})`} strokeWidth={18}
                 strokeDasharray={`${Math.max(1, part - gap)} ${round}`} strokeDashoffset={-start} transform="rotate(-90 82 82)"
               />
             );

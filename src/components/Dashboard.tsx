@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { computeTargets, totals } from '../lib/nutrition';
+import { lighten } from './Gloss';
 import { NutrientMini } from './NutrientMini';
 import { fmtDuration, secondsByDate, todayISO } from '../lib/progress';
 import { useStore } from '../lib/store';
@@ -36,7 +37,8 @@ function Ring({ value, target, color = C.inverse, size, big, label }: {
           <View
             style={{
               width: 3, height: len, borderRadius: 2,
-              backgroundColor: i < lit ? arc : hasGoal ? TRACK : color,
+              // Lit bars start light and deepen into the colour, the same soft shine as the rings.
+              backgroundColor: i < lit ? lighten(arc, 0.55 * (1 - i / Math.max(lit - 1, 1))) : hasGoal ? TRACK : color,
               opacity: hasGoal || i < lit ? 1 : 0.3,
             }}
           />

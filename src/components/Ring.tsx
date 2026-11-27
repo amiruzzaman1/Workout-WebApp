@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Defs } from 'react-native-svg';
 import { A, C, F } from '../lib/theme';
+import { Gloss, useGlossId } from './Gloss';
 
 /** A progress ring, like the ones on a fitness dashboard. */
 export function Ring({
@@ -15,6 +16,7 @@ export function Ring({
   sub?: string;
   big?: string;
 }) {
+  const gloss = useGlossId();
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
   const pct = target > 0 ? Math.min(1, value / target) : 0;
@@ -22,12 +24,13 @@ export function Ring({
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Defs><Gloss id={gloss} color={over ? A.over : color} from={[size, 0]} to={[0, size]} /></Defs>
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={C.card2} strokeWidth={stroke} fill="none" />
         <Circle
           cx={size / 2}
           cy={size / 2}
           r={r}
-          stroke={over ? A.over : color}
+          stroke={`url(#${gloss})`}
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={`${circ * pct} ${circ}`}
