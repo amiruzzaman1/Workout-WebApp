@@ -250,7 +250,7 @@ export function ReportEditor({ visible, prefs, onChange, onClose }: { visible: b
             <Text style={st.sheetTitle}>What the time report shows</Text>
             <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close"><Ionicons name="close" size={22} color={C.muted} /></Pressable>
           </Row>
-          <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ gap: 6, paddingBottom: 4 }}>
+          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 6, paddingBottom: 4 }}>
             <Text style={st.group}>Show on the Dashboard</Text>
             {REPORT_ITEMS.map((r) => <CheckRow key={r.id} label={r.label} hint={r.hint} on={prefs.items.includes(r.id)} onPress={() => toggleItem(r.id)} />)}
 
@@ -287,7 +287,7 @@ const st = StyleSheet.create({
   rowV: { fontFamily: F.display, fontSize: 15, letterSpacing: -0.3 },
   taskRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 4 },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  sheet: { width: '100%', maxWidth: 520, backgroundColor: C.card, borderWidth: 1, borderColor: C.borderStrong, borderRadius: R.lg, padding: 16, gap: 12 },
+  sheet: { width: '100%', maxWidth: 520, maxHeight: '92%', backgroundColor: C.card, borderWidth: 1, borderColor: C.borderStrong, borderRadius: R.lg, padding: 16, gap: 12 },
   sheetTitle: { color: C.text, fontFamily: F.display, fontSize: 18, letterSpacing: -0.4 },
   group: { color: C.muted, fontFamily: F.bodySemi, fontSize: 11, letterSpacing: 1.4, textTransform: 'uppercase' },
   check: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 6, borderRadius: R.md },
