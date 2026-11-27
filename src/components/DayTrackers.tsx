@@ -25,7 +25,7 @@ export const CAT_COLORS: Record<string, string> = {
 };
 
 // Categories you add yourself get a colour from this list, the same one every time.
-const EXTRA_COLORS = [A.core, A.cardio, '#c9b458', '#7a9ed9', '#c58bd6', '#6fc7a8'];
+const EXTRA_COLORS = [A.core, A.cardio, '#f2dc3d', '#6c8cff', '#e070f5', '#34e8c0'];
 
 export function catColor(name: string | null | undefined) {
   const n = name ?? 'Other';

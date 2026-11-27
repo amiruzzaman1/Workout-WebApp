@@ -29,21 +29,21 @@ export const F = {
 export const R = { sm: 4, md: 8, lg: 12 };
 
 /**
- * A small set of muted accents for labels that need telling apart.
- * Desaturated so they sit on black without fighting the monochrome look.
+ * A small set of bright accents for labels that need telling apart.
+ * Clear and glossy against black, while the base theme stays monochrome.
  */
 export const A = {
-  protein: '#6ea8fe', // blue
-  carbs: '#e3b341',   // amber
-  fat: '#b78cf5',     // violet
-  fibre: '#5fc08b',   // green
-  water: '#4fb3c4',   // cyan
+  protein: '#3d9bff', // blue
+  carbs: '#ffc531',   // amber
+  fat: '#b170ff',     // violet
+  fibre: '#2ee59d',   // green
+  water: '#22d3ee',   // cyan
   energy: '#f5f5f5',  // calories stay white
-  up: '#5fc08b',      // go heavier / on track
-  down: '#e3b341',    // ease off
-  over: '#e0796b',    // past the limit
-  core: '#d98fa8',    // rose
-  cardio: '#eb8f6a',  // warm orange
+  up: '#2ee59d',      // go heavier / on track
+  down: '#ffc531',    // ease off
+  over: '#ff6b5e',    // past the limit
+  core: '#ff6fae',    // rose
+  cardio: '#ff8a4c',  // warm orange
 };
 
 /** One colour per muscle group, used on exercise rows, plans and workouts. */

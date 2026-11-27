@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { C, F } from '../lib/theme';
+import { A, C, F } from '../lib/theme';
 
 /** A progress ring, like the ones on a fitness dashboard. */
 export function Ring({
@@ -27,7 +27,7 @@ export function Ring({
           cx={size / 2}
           cy={size / 2}
           r={r}
-          stroke={over ? '#e0796b' : color}
+          stroke={over ? A.over : color}
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={`${circ * pct} ${circ}`}
