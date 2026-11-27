@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { todayISO, visitSeconds } from '../lib/progress';
 import { useStore } from '../lib/store';
 import { supabase } from '../lib/supabase';
@@ -13,7 +14,7 @@ import { catColor, useRunningTimer, useTimeCategories } from './DayTrackers';
 import { Button, Card, Chip, hovered, HoverTip, Row, Section, smooth } from './ui';
 
 const GYM = 'Workout';
-const colorOf = (name: string) => (name === GYM ? A.up : catColor(name));
+const colorOf = (name: string) => (name === GYM ? A.energy : catColor(name));
 
 // ---------------- saved choices ----------------
 
@@ -82,60 +83,79 @@ function Tile({ label, min, color }: { label: string; min: number; color: string
   );
 }
 
-/** Two bars side by side: the focus categories and everything else. */
+/** A half circle gauge: the green part of the arc is the share of time spent on focus categories. */
 function FocusBlock({ s, focus }: { s: Summary; focus: string[] }) {
   const all = s.focus + s.other;
   const pct = all > 0 ? Math.round((s.focus / all) * 100) : 0;
+  const arc = 'M 14 100 A 86 86 0 0 1 186 100';
+  const len = Math.PI * 86;
   return (
-    <Card style={{ gap: 10 }}>
-      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        <View>
+    <Card style={{ gap: 10, alignItems: 'center' }}>
+      <HoverTip lines={[`Focus: ${fmtLong(s.focus)}`, `${pct}% of ${fmtLong(all)}`]}>
+        <View style={{ width: 220, height: 121, alignItems: 'center', justifyContent: 'flex-end' }}>
+          <Svg width={220} height={121} viewBox="0 0 200 110" style={StyleSheet.absoluteFill}>
+            <Path d={arc} stroke="#262626" strokeWidth={16} strokeLinecap="round" fill="none" />
+            {pct > 0 && <Path d={arc} stroke={A.up} strokeWidth={16} strokeLinecap="round" fill="none" strokeDasharray={`${(len * pct) / 100} ${len}`} />}
+          </Svg>
           <Text style={[st.big, { color: A.up }]}>{pct}%</Text>
-          <Text style={st.small}>of your time was focus</Text>
-        </View>
-        <View style={{ alignItems: 'flex-end' }}>
-          <Text style={st.legendV}>{fmtLong(s.focus)}</Text>
           <Text style={st.small}>focus</Text>
         </View>
-        <View style={{ alignItems: 'flex-end' }}>
+      </HoverTip>
+      <Row style={{ alignSelf: 'stretch', justifyContent: 'space-around' }}>
+        <View style={{ alignItems: 'center' }}>
+          <Text style={[st.legendV, { color: A.up }]}>{fmtLong(s.focus)}</Text>
+          <Text style={st.small}>focus</Text>
+        </View>
+        <View style={{ alignItems: 'center' }}>
           <Text style={[st.legendV, { color: C.muted }]}>{fmtLong(s.other)}</Text>
           <Text style={st.small}>everything else</Text>
         </View>
       </Row>
-      {all > 0 && (
-        <View style={st.stack}>
-          <HoverTip style={{ flex: Math.max(s.focus, 0.0001) }} align="start" lines={[`Focus: ${fmtLong(s.focus)}`, `${pct}% of ${fmtLong(all)}`]}>
-            <View style={{ flex: 1, backgroundColor: A.up, borderRadius: 3 }} />
-          </HoverTip>
-          <HoverTip style={{ flex: Math.max(s.other, 0.0001) }} align="end" lines={[`Everything else: ${fmtLong(s.other)}`, `${100 - pct}% of ${fmtLong(all)}`]}>
-            <View style={{ flex: 1, backgroundColor: '#3a3a3a', borderRadius: 3 }} />
-          </HoverTip>
-        </View>
-      )}
-      <Text style={st.small}>Focus is {focus.length ? focus.join(', ') : 'not set yet. Tap Edit to choose it.'}</Text>
+      <Text style={[st.small, { textAlign: 'center' }]}>Focus is {focus.length ? focus.join(', ') : 'not set yet. Tap Edit to choose it.'}</Text>
     </Card>
   );
 }
 
-function CategoryBars({ s }: { s: Summary }) {
-  const max = Math.max(1, ...s.byCat.map((c) => c.min));
+/** A ring split by category with the total in the middle, and a tile for each category beside or under it. */
+function CategoryRing({ s }: { s: Summary }) {
   const total = s.byCat.reduce((a, c) => a + c.min, 0) || 1;
+  const R_ = 66;
+  const round = 2 * Math.PI * R_;
+  const gap = s.byCat.length > 1 ? 3 : 0;
+  let at = 0;
   return (
-    <Card style={{ gap: 12 }}>
-      {s.byCat.map((c) => (
-        <View key={c.name} style={{ gap: 5 }}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Row style={{ gap: 7, flexShrink: 1 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: colorOf(c.name) }} />
-              <Text style={st.rowName} numberOfLines={1}>{c.name}</Text>
-            </Row>
-            <Text style={[st.rowV, { color: colorOf(c.name) }]}>{fmtLong(c.min)}</Text>
-          </Row>
-          <HoverTip align="start" lines={[`${c.name}: ${fmtLong(c.min)}`, `${Math.round((c.min / total) * 100)}% of ${fmtLong(total)}`]}>
-            <View style={st.track}><View style={{ width: `${Math.max(2, (c.min / max) * 100)}%`, height: '100%', backgroundColor: colorOf(c.name), borderRadius: 3 }} /></View>
-          </HoverTip>
-        </View>
-      ))}
+    <Card style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+      <View style={{ width: 164, height: 164, alignItems: 'center', justifyContent: 'center' }}>
+        <Svg width={164} height={164} viewBox="0 0 164 164" style={StyleSheet.absoluteFill}>
+          {s.byCat.map((c) => {
+            const part = (c.min / total) * round;
+            const start = at;
+            at += part;
+            return (
+              <Circle
+                key={c.name} cx={82} cy={82} r={R_} fill="none" stroke={colorOf(c.name)} strokeWidth={18}
+                strokeDasharray={`${Math.max(1, part - gap)} ${round}`} strokeDashoffset={-start} transform="rotate(-90 82 82)"
+              />
+            );
+          })}
+        </Svg>
+        <Text style={st.legendV}>{fmtLong(total)}</Text>
+        <Text style={st.small}>by category</Text>
+      </View>
+      <View style={{ flexGrow: 1, flexBasis: 220, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {s.byCat.map((c) => {
+          const pct = Math.round((c.min / total) * 100);
+          return (
+            <HoverTip key={c.name} style={{ flexGrow: 1, flexBasis: 100 }} lines={[`${c.name}: ${fmtLong(c.min)}`, `${pct}% of ${fmtLong(total)}`]}>
+              <View style={[st.catTile, { borderTopColor: colorOf(c.name) }]}>
+                <Text style={st.rowName} numberOfLines={1}>{c.name}</Text>
+                <Text style={[st.rowV, { color: colorOf(c.name) }]}>{fmtLong(c.min)}</Text>
+                <Text style={st.small}>{pct}%</Text>
+              </View>
+            </HoverTip>
+          );
+        })}
+      </View>
     </Card>
   );
 }
@@ -176,7 +196,7 @@ export function ReportParts({ s, prefs, items, taskLimit = 5 }: { s: Summary; pr
         </Row>
       )}
       {has('focus') && <FocusBlock s={s} focus={prefs.focus} />}
-      {has('categories') && s.byCat.length > 0 && <CategoryBars s={s} />}
+      {has('categories') && s.byCat.length > 0 && <CategoryRing s={s} />}
       {has('tasks') && s.byTask.length > 0 && <TaskList s={s} limit={taskLimit} />}
     </View>
   );
@@ -262,7 +282,7 @@ export function ReportEditor({ visible, prefs, onChange, onClose }: { visible: b
             </Row>
 
             <Text style={[st.group, { marginTop: 12 }]}>Count as focus</Text>
-            <Text style={st.small}>The focus bar compares these with everything else, so pick the things you want more of.</Text>
+            <Text style={st.small}>The focus gauge compares these with everything else, so pick the things you want more of.</Text>
             <Row wrap style={{ gap: 8 }}>
               {all.map((c) => <Chip key={c} label={c} dot={colorOf(c)} active={prefs.focus.some((x) => x.toLowerCase() === c.toLowerCase())} onPress={() => toggleFocus(c)} />)}
             </Row>
@@ -281,8 +301,7 @@ const st = StyleSheet.create({
   help: { color: C.muted, fontFamily: F.body, fontSize: 13, lineHeight: 19 },
   big: { fontFamily: F.display, fontSize: 24, letterSpacing: -0.6 },
   legendV: { color: C.text, fontFamily: F.display, fontSize: 16, letterSpacing: -0.3 },
-  stack: { flexDirection: 'row', gap: 2, height: 12 },
-  track: { height: 8, backgroundColor: '#242424', borderRadius: 3, overflow: 'hidden' },
+  catTile: { backgroundColor: C.card2, borderRadius: R.md, borderTopWidth: 2, paddingVertical: 8, paddingHorizontal: 10 },
   rowName: { color: C.text, fontFamily: F.bodySemi, fontSize: 14 },
   rowV: { fontFamily: F.display, fontSize: 15, letterSpacing: -0.3 },
   taskRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 4 },
