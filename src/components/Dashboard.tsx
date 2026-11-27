@@ -9,6 +9,7 @@ import { useStore } from '../lib/store';
 import { A, C, F, R } from '../lib/theme';
 import { fmtMinutes, sleepVerdict } from '../lib/tracker';
 import { catColor, fmtClock, TimeChart, useRunningTimer, useTimeSlices } from './DayTrackers';
+import { TimeReportCard } from './TimeReport';
 import { Button, hovered, HoverTip, Section, smooth, usePageWidth, useTip } from './ui';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -224,6 +225,8 @@ export function Dashboard({ date, weekDone, weekPlanned, streak }: {
       <Section title="Your day" icon="time" color={A.core} big>
         <TimeChart slices={slices} />
       </Section>
+
+      <TimeReportCard />
     </View>
   );
 }

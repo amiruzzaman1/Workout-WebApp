@@ -25,6 +25,11 @@ export default function TimeScreen() {
         title={alarms.length ? `Alarms: ${alarms.filter((a) => a.enabled).length} on` : 'Set up an alarm'}
         onPress={() => router.push('/tracker/alarms')}
       />
+      <Button
+        kind="secondary" icon="stats-chart-outline" tint={A.core}
+        title="Time report: total time, study and work"
+        onPress={() => router.push('/tracker/report')}
+      />
       <TimeTrackerCard date={date} />
       <SleepCard date={date} />
     </Screen>
