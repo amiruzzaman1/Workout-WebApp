@@ -49,6 +49,18 @@
       [role="checkbox"] {
         user-select: none;
       }
+      /* One hover highlight for everything you can click: a thin white outline with a soft glow. Only with a real
+         mouse, so nothing stays lit after a tap on a phone. Popup backdrops have no role, so they never light up. */
+      @media (hover: hover) {
+        :is([role="button"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], a[href]):not([aria-disabled="true"]):not(:focus-visible):hover {
+          outline: 1px solid rgba(255, 255, 255, 0.65);
+          outline-offset: 2px;
+          box-shadow: 0 0 16px rgba(255, 255, 255, 0.2);
+        }
+        :is([role="button"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"]):not([aria-disabled="true"]):hover {
+          cursor: pointer;
+        }
+      }
       /* These styles make the root element full-height */
       #root {
         display: flex;

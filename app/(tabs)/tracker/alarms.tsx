@@ -62,7 +62,7 @@ function AlarmRow({ a, onToggle, onEdit, onDelete, onSkip, onCopy, onTest }: { a
   return (
     <View style={[s.row, { borderTopColor: color, flexDirection: 'column', alignItems: 'stretch' }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, opacity: a.enabled ? 1 : 0.6 }}>
-      <Pressable onPress={onEdit} style={(st) => [{ flex: 1, minWidth: 0, borderRadius: R.sm }, smooth, hovered(st) && { backgroundColor: C.card2 }]}>
+      <Pressable onPress={onEdit} accessibilityRole="button" style={(st) => [{ flex: 1, minWidth: 0, borderRadius: R.sm }, smooth, hovered(st) && { backgroundColor: C.card2 }]}>
         <Row style={{ gap: 10 }}>
           <Text style={s.time}>{fmt12(a.alarm_time)}</Text>
           <View style={{ flex: 1, minWidth: 0 }}>

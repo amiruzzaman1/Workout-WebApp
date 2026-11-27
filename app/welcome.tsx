@@ -82,7 +82,7 @@ export default function Welcome() {
           <Label>Height</Label>
           <View style={[s.seg, { marginTop: 8 }]}>
             {(['cm', 'ft'] as const).map((u, i) => (
-              <Pressable key={u} onPress={() => setUnit(u)} style={(p) => [s.unit, smooth, i > 0 && s.segDivider, hovered(p) && unit !== u && { backgroundColor: C.card2 }, unit === u && s.segOn]}>
+              <Pressable key={u} accessibilityRole="button" onPress={() => setUnit(u)} style={(p) => [s.unit, smooth, i > 0 && s.segDivider, hovered(p) && unit !== u && { backgroundColor: C.card2 }, unit === u && s.segOn]}>
                 <Text style={[s.segText, { fontSize: 12 }, unit === u && { color: C.inverseText }]}>{u === 'cm' ? 'cm' : 'ft / in'}</Text>
               </Pressable>
             ))}
