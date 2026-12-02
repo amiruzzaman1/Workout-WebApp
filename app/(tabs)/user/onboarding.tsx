@@ -31,6 +31,9 @@ export default function Onboarding() {
   // The focus lives in the plan itself (no database change). Amir's own account starts on chest.
   const startFocus: Focus = plan?.data.focus ?? (session?.user.email?.toLowerCase() === OWNER_EMAIL ? 'chest' : 'none');
   const [focus, setFocus] = useState<Focus>(startFocus);
+  // The plan can arrive after this page opens (a fresh page load), so follow it until the person picks one.
+  const focusPicked = useRef(false);
+  useEffect(() => { if (!focusPicked.current) setFocus(startFocus); }, [startFocus]);
   const [dob, setDob] = useState<string | null>(() => {
     const p: any = profile;
     if (p?.birth_date) return p.birth_date;
@@ -138,7 +141,7 @@ export default function Onboarding() {
 
         <Label>Focus muscle group</Label>
         <Row wrap>
-          {(Object.keys(FOCUS_LABELS) as Focus[]).map((k) => <Chip key={k} label={FOCUS_LABELS[k]} active={focus === k} onPress={() => { setFocus(k); }} />)}
+          {(Object.keys(FOCUS_LABELS) as Focus[]).map((k) => <Chip key={k} label={FOCUS_LABELS[k]} active={focus === k} onPress={() => { focusPicked.current = true; setFocus(k); }} />)}
         </Row>
         <P muted style={{ fontSize: 13 }}>
           {focus === 'none' ? 'Every muscle gets an even share.' : `Every session that trains your ${FOCUS_LABELS[focus].toLowerCase()} starts with extra ${FOCUS_LABELS[focus].toLowerCase()} exercises, so it gets the most work.`} Tap Save, then Rebuild, to apply it to your week.
