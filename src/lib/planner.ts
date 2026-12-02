@@ -98,7 +98,7 @@ export function hasPlanned(sessions: unknown[] | undefined): boolean {
 }
 
 /** Bump this whenever the gym's equipment list or the exercise slots change: the owner's account then rebuilds its equipment and plan once. */
-export const GYM_VERSION = 'jetts-newtown-2026-12-02-own-days';
+export const GYM_VERSION = 'jetts-newtown-2026-12-02-chest-no-fri';
 
 export type PlanData = {
   version: 1;
@@ -205,10 +205,12 @@ const CHEST_FOCUS: Record<string, string[]> = {
 };
 
 /**
- * Chest focus uses a three session rotation (upper, lower, push) that trains the chest in two of every three sessions.
- * It follows the training days and double days the person picked, so it never overrides their own schedule.
+ * Chest focus alternates upper and lower days. Every upper day carries four chest moves (flat, incline, fly and cable),
+ * so with six sessions a week the chest is trained about three times, 48 hours apart. It follows the training days and double days the person picked,
+ * except Friday, which is always empty (no session and no optional run).
  */
-const CHEST_ROTATION = ['upper', 'lower', 'push'];
+const CHEST_ROTATION = ['upper', 'lower'];
+const CHEST_NO_SESSION_DAY = 5;
 
 const ROTATIONS: Record<Exclude<SplitChoice, 'auto'>, string[]> = {
   full_body: ['fbA', 'fbB'],
@@ -416,8 +418,9 @@ function buildOptionalRun(p: Profile, equipment: Set<string>, exclude: { slots: 
 // ---------- Main ----------
 export function generatePlan(p: Profile, opts: { chestFocus?: boolean } = {}): PlanData {
   const split = resolveSplit(p);
-  const training = new Set(p.training_days);
-  const doubles = new Set(p.sessions_per_day > 1 ? p.double_days : []);
+  const skipDay = (d: number) => !!opts.chestFocus && d === CHEST_NO_SESSION_DAY;
+  const training = new Set(p.training_days.filter((d) => !skipDay(d)));
+  const doubles = new Set(p.sessions_per_day > 1 ? p.double_days.filter((d) => !skipDay(d)) : []);
   const rotation = opts.chestFocus ? CHEST_ROTATION : ROTATIONS[split];
   const templates: Record<string, Template> = opts.chestFocus
     ? Object.fromEntries(Object.entries(T).map(([k, t]) => [k, CHEST_FOCUS[k] ? { ...t, slots: CHEST_FOCUS[k] } : t]))
@@ -478,7 +481,7 @@ export function generatePlan(p: Profile, opts: { chestFocus?: boolean } = {}): P
         }
       }
       // Chest focus: rest days get an optional easy run, except Sunday, which stays a full rest before Monday.
-      if (opts.chestFocus && !training.has(dow) && dow !== 0) {
+      if (opts.chestFocus && !training.has(dow) && dow !== 0 && !skipDay(dow)) {
         const run = buildOptionalRun(p, equipment, exclude);
         if (run) sessions.push(run);
       }
@@ -487,7 +490,7 @@ export function generatePlan(p: Profile, opts: { chestFocus?: boolean } = {}): P
     result = days;
   }
 
-  if (opts.chestFocus) notes.push('Chest focus: your own training days and sessions per day, with the chest trained in two of every three sessions. Your chest is trained in two of every three sessions, with flat, incline and decline presses, a fly machine and cable moves. Any rest day except Sunday has an optional easy treadmill run: do it if you feel good, skip it if you are tired. Exercise cannot burn fat from one spot, so the leaner look comes from your calorie deficit and the cardio finishers, while this builds the muscle underneath.');
+  if (opts.chestFocus) notes.push('Chest focus: your own training days and sessions per day, never on Friday, with upper and lower days in turn. Every upper day has four chest moves: flat, incline and fly presses plus cable work. Your chest is trained in two of every three sessions, with flat, incline and decline presses, a fly machine and cable moves. Rest days except Friday and Sunday have an optional easy treadmill run: do it if you feel good, skip it if you are tired. Exercise cannot burn fat from one spot, so the leaner look comes from your calorie deficit and the cardio finishers, while this builds the muscle underneath.');
   if (p.experience === 'beginner') {
     notes.push('Beginner plan: pick a weight you could lift 3 or 4 more times at the end of each set. Add a little weight once you hit the top of the rep range on every set.');
   }
