@@ -2,7 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { JETTS_NEWTOWN_TEMPLATE } from '../data/machines';
 import { Exercise, setCustomExercises } from './exercises';
-import { generatePlan, PlanData, Profile } from './planner';
+import { Focus, generatePlan, PlanData, Profile } from './planner';
 import { Food, FoodEntry, FoodMeasure, measureKey } from './nutrition';
 import { GymVisit, LogRow, todayISO } from './progress';
 import { OWNER_EMAIL } from './owner';
@@ -91,7 +91,8 @@ type Store = {
   /** Private bucket, so there is no public url; this signs however many ids are visible right now, good for an hour. */
   signProgressPhotos: (ids: string[]) => Promise<Record<string, string>>;
   savePlan: (data: PlanData) => Promise<void>;
-  regeneratePlan: (p?: Profile) => Promise<void>;
+  /** Rebuilds the plan. `focus` is the muscle group to lean towards; left out, the plan keeps its current focus (the owner starts on chest). */
+  regeneratePlan: (p?: Profile, focus?: Focus) => Promise<void>;
   toggleEquipment: (key: string) => Promise<void>;
   setEquipment: (keys: string[]) => Promise<void>;
   addCustomExercise: (e: { name: string; primary: string[]; equipment: string; steps: string[] }) => Promise<void>;
@@ -431,12 +432,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const regeneratePlan = useCallback(
-    async (p?: Profile) => {
+    async (p?: Profile, focus?: Focus) => {
       const prof = p ?? profile;
       if (!prof) return;
-      await savePlan(generatePlan(prof, { chestFocus: session?.user.email?.toLowerCase() === OWNER_EMAIL }));
+      const owner = session?.user.email?.toLowerCase() === OWNER_EMAIL;
+      await savePlan(generatePlan(prof, { owner, focus: focus ?? plan?.data.focus ?? (owner ? 'chest' : 'none') }));
     },
-    [profile, savePlan, session],
+    [profile, savePlan, session, plan],
   );
 
   const setEquipment = useCallback(async (keys: string[]) => {

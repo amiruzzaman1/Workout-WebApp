@@ -100,8 +100,14 @@ export function hasPlanned(sessions: unknown[] | undefined): boolean {
 /** Bump this whenever the gym's equipment list or the exercise slots change: the owner's account then rebuilds its equipment and plan once. */
 export const GYM_VERSION = 'jetts-newtown-2026-12-02-chest-no-fri';
 
+/** A muscle group the plan leans towards, chosen on Profile and schedule. Saved inside the plan, so it needs no database change. */
+export type Focus = 'none' | 'chest' | 'back' | 'legs' | 'shoulders' | 'arms';
+export const FOCUS_LABELS: Record<Focus, string> = { none: 'No focus', chest: 'Chest', back: 'Back', legs: 'Legs', shoulders: 'Shoulders', arms: 'Arms' };
+
 export type PlanData = {
   version: 1;
+  /** The focus group this plan was built with. */
+  focus?: Focus;
   generatedAt: string;
   /** Which GYM_VERSION this plan was built for. */
   gym?: string;
@@ -203,6 +209,33 @@ const CHEST_FOCUS: Record<string, string[]> = {
   push: ['h_push', 'incline_push', 'decline_push', 'chest_fly', 'chest_cable', 'v_push', 'lateral', 'triceps'],
   chest: ['h_push', 'incline_push', 'decline_push', 'chest_fly', 'chest_cable', 'pullover', 'core'],
 };
+
+/**
+ * Any other focus group: the focus slots go first in every session that trains it, then the session's own slots fill
+ * what is left (the session length decides how many fit), so the focus group always gets the most work.
+ */
+const FOCUS_GROUPS: Record<Exclude<Focus, 'none'>, string[]> = {
+  chest: ['chest'], back: ['back'], legs: ['quads', 'hamstrings', 'glutes', 'calves'], shoulders: ['shoulders'], arms: ['biceps', 'triceps'],
+};
+const FOCUS_SLOTS: Record<Exclude<Focus, 'none' | 'chest'>, string[]> = {
+  back: ['v_pull', 'h_pull', 'back_iso', 'rear_delt'],
+  legs: ['squat', 'hinge', 'leg_ext', 'leg_curl', 'lunge', 'glutes', 'calves'],
+  shoulders: ['v_push', 'lateral', 'rear_delt'],
+  arms: ['biceps', 'triceps', 'biceps2', 'triceps2'],
+};
+
+/** The session templates with the focus group's extra work put first. */
+function focusTemplates(focus: Focus): Record<string, Template> {
+  if (focus === 'none') return T;
+  if (focus === 'chest') return Object.fromEntries(Object.entries(T).map(([k, t]) => [k, CHEST_FOCUS[k] ? { ...t, slots: CHEST_FOCUS[k] } : t]));
+  const groups = FOCUS_GROUPS[focus];
+  return Object.fromEntries(Object.entries(T).map(([k, t]) => {
+    if (!t.groups.some((g) => groups.includes(g))) return [k, t];
+    // Arms: a pull day gets the biceps work and a push day the triceps work, not both.
+    const extra = FOCUS_SLOTS[focus].filter((s) => (s.startsWith('biceps') ? t.groups.includes('biceps') : s.startsWith('triceps') ? t.groups.includes('triceps') : true));
+    return [k, { ...t, slots: [...extra, ...t.slots.filter((s) => !extra.includes(s))] }];
+  }));
+}
 
 /**
  * Chest focus alternates upper and lower days. Every upper day carries four chest moves (flat, incline, fly and cable),
@@ -416,15 +449,16 @@ function buildOptionalRun(p: Profile, equipment: Set<string>, exclude: { slots: 
 }
 
 // ---------- Main ----------
-export function generatePlan(p: Profile, opts: { chestFocus?: boolean } = {}): PlanData {
+export function generatePlan(p: Profile, opts: { focus?: Focus; owner?: boolean } = {}): PlanData {
   const split = resolveSplit(p);
-  const skipDay = (d: number) => !!opts.chestFocus && d === CHEST_NO_SESSION_DAY;
+  const focus: Focus = opts.focus ?? 'none';
+  // The owner's own extras (chest rotation, empty Friday, optional rest day run) only apply while the chest is the focus.
+  const chestFocus = !!opts.owner && focus === 'chest';
+  const skipDay = (d: number) => chestFocus && d === CHEST_NO_SESSION_DAY;
   const training = new Set(p.training_days.filter((d) => !skipDay(d)));
   const doubles = new Set(p.sessions_per_day > 1 ? p.double_days.filter((d) => !skipDay(d)) : []);
-  const rotation = opts.chestFocus ? CHEST_ROTATION : ROTATIONS[split];
-  const templates: Record<string, Template> = opts.chestFocus
-    ? Object.fromEntries(Object.entries(T).map(([k, t]) => [k, CHEST_FOCUS[k] ? { ...t, slots: CHEST_FOCUS[k] } : t]))
-    : T;
+  const rotation = chestFocus ? CHEST_ROTATION : ROTATIONS[split];
+  const templates = focusTemplates(focus);
   const equipment = new Set(p.equipment);
   const exclude = injuryExclusions(p.injuries);
   const notes: string[] = [];
@@ -481,7 +515,7 @@ export function generatePlan(p: Profile, opts: { chestFocus?: boolean } = {}): P
         }
       }
       // Chest focus: rest days get an optional easy run, except Sunday, which stays a full rest before Monday.
-      if (opts.chestFocus && !training.has(dow) && dow !== 0 && !skipDay(dow)) {
+      if (chestFocus && !training.has(dow) && dow !== 0 && !skipDay(dow)) {
         const run = buildOptionalRun(p, equipment, exclude);
         if (run) sessions.push(run);
       }
@@ -490,7 +524,8 @@ export function generatePlan(p: Profile, opts: { chestFocus?: boolean } = {}): P
     result = days;
   }
 
-  if (opts.chestFocus) notes.push('Chest focus: your own training days and sessions per day, never on Friday, with upper and lower days in turn. Every upper day has four chest moves: flat, incline and fly presses plus cable work. Your chest is trained in two of every three sessions, with flat, incline and decline presses, a fly machine and cable moves. Rest days except Friday and Sunday have an optional easy treadmill run: do it if you feel good, skip it if you are tired. Exercise cannot burn fat from one spot, so the leaner look comes from your calorie deficit and the cardio finishers, while this builds the muscle underneath.');
+  if (focus !== 'none' && !chestFocus) notes.push(`${FOCUS_LABELS[focus]} focus: every session that trains your ${FOCUS_LABELS[focus].toLowerCase()} starts with extra ${FOCUS_LABELS[focus].toLowerCase()} exercises, so they get the most of your energy and time.`);
+  if (chestFocus) notes.push('Chest focus: your own training days and sessions per day, never on Friday, with upper and lower days in turn. Every upper day has four chest moves: flat, incline and fly presses plus cable work. Your chest is trained in two of every three sessions, with flat, incline and decline presses, a fly machine and cable moves. Rest days except Friday and Sunday have an optional easy treadmill run: do it if you feel good, skip it if you are tired. Exercise cannot burn fat from one spot, so the leaner look comes from your calorie deficit and the cardio finishers, while this builds the muscle underneath.');
   if (p.experience === 'beginner') {
     notes.push('Beginner plan: pick a weight you could lift 3 or 4 more times at the end of each set. Add a little weight once you hit the top of the rep range on every set.');
   }
@@ -503,7 +538,7 @@ export function generatePlan(p: Profile, opts: { chestFocus?: boolean } = {}): P
   }
   if (p.injuries) notes.push('You mentioned an injury, so exercises that commonly aggravate it were left out. Stop anything that causes pain and check with a physio.');
 
-  return { version: 1, generatedAt: new Date().toISOString(), gym: GYM_VERSION, split: opts.chestFocus ? 'upper_lower' : split, notes, days: result };
+  return { version: 1, focus, generatedAt: new Date().toISOString(), gym: GYM_VERSION, split: chestFocus ? 'upper_lower' : split, notes, days: result };
 }
 
 /** Alternatives for swapping: same slot first, then anything hitting the same primary muscle. */

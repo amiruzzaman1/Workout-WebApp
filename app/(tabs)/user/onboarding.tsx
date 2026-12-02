@@ -4,7 +4,8 @@ import { Text, View } from 'react-native';
 import { Button, Card, Chip, H1, Input, Label, P, Row, Screen } from '../../../src/components/ui';
 import { DobInput, NumberField, WorkFields } from '../../../src/components/BodyFields';
 import { confirm } from '../../../src/lib/confirm';
-import { DAY_SHORT, Profile, SPLIT_LABELS, SplitChoice, WEEK_ORDER } from '../../../src/lib/planner';
+import { DAY_SHORT, Focus, FOCUS_LABELS, Profile, SPLIT_LABELS, SplitChoice, WEEK_ORDER } from '../../../src/lib/planner';
+import { OWNER_EMAIL } from '../../../src/lib/owner';
 import { ageFrom, cmToFtIn, ftInToCm } from '../../../src/lib/nutrition';
 import { DEFAULT_PROFILE, onlyChanged, useStore } from '../../../src/lib/store';
 import { C } from '../../../src/lib/theme';
@@ -19,7 +20,7 @@ const GOALS: [Profile['goal'], string][] = [
 const MINUTES = [30, 45, 60, 75, 90];
 
 export default function Onboarding() {
-  const { profile, plan, saveProfile, regeneratePlan } = useStore();
+  const { profile, plan, saveProfile, regeneratePlan, session } = useStore();
   const router = useRouter();
   const { new: isNew } = useLocalSearchParams<{ new?: string }>();
   const start = { ...DEFAULT_PROFILE, ...(profile ?? {}) };
@@ -27,6 +28,9 @@ export default function Onboarding() {
   // What the form started from, so a save only sends the fields you changed.
   const base = useRef<any>(start);
   const [busy, setBusy] = useState(false);
+  // The focus lives in the plan itself (no database change). Amir's own account starts on chest.
+  const startFocus: Focus = plan?.data.focus ?? (session?.user.email?.toLowerCase() === OWNER_EMAIL ? 'chest' : 'none');
+  const [focus, setFocus] = useState<Focus>(startFocus);
   const [dob, setDob] = useState<string | null>(() => {
     const p: any = profile;
     if (p?.birth_date) return p.birth_date;
@@ -63,13 +67,13 @@ export default function Onboarding() {
     setBusy(true);
     try {
       const planFields: (keyof Profile)[] = ['experience', 'goal', 'training_days', 'sessions_per_day', 'double_days', 'session_minutes', 'split', 'injuries'];
-      const changed = !profile || planFields.some((k) => JSON.stringify((profile as any)[k]) !== JSON.stringify((f as any)[k]));
+      const changed = !profile || planFields.some((k) => JSON.stringify((profile as any)[k]) !== JSON.stringify((f as any)[k])) || focus !== startFocus;
       const now = { ...f, birth_date: dob, birth_year: dob ? Number(dob.slice(0, 4)) : null };
       const saved = await saveProfile(onlyChanged(base.current, now));
       base.current = now;
-      if (!plan) await regeneratePlan(saved);
+      if (!plan) await regeneratePlan(saved, focus);
       else if (changed && (await confirm('Rebuild your plan?', 'Your settings changed. Rebuild the weekly plan to match? Any manual edits to the plan will be replaced.', { confirmText: 'Rebuild' })))
-        await regeneratePlan(saved);
+        await regeneratePlan(saved, focus);
       router.replace('/');
     } catch (e: any) {
       setErr(e.message ?? String(e));
@@ -131,6 +135,14 @@ export default function Onboarding() {
             )}
           </>
         )}
+
+        <Label>Focus muscle group</Label>
+        <Row wrap>
+          {(Object.keys(FOCUS_LABELS) as Focus[]).map((k) => <Chip key={k} label={FOCUS_LABELS[k]} active={focus === k} onPress={() => { setFocus(k); }} />)}
+        </Row>
+        <P muted style={{ fontSize: 13 }}>
+          {focus === 'none' ? 'Every muscle gets an even share.' : `Every session that trains your ${FOCUS_LABELS[focus].toLowerCase()} starts with extra ${FOCUS_LABELS[focus].toLowerCase()} exercises, so it gets the most work.`} Tap Save, then Rebuild, to apply it to your week.
+        </P>
 
         <Label>Minutes per session</Label>
         <Row wrap>
