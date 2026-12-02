@@ -2,11 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Button, Card, Eyebrow, H1, hovered, P, Row, Screen, Section, smooth } from '../../../src/components/ui';
+import { Button, Card, Chip, Eyebrow, H1, hovered, P, Row, Screen, Section, smooth } from '../../../src/components/ui';
 import { GroupIcon } from '../../../src/components/GroupIcon';
 import { confirm } from '../../../src/lib/confirm';
 import { groupColor, sessionColor, sessionGroups } from '../../../src/lib/groups';
-import { DAY_SHORT, PlanSession, SPLIT_LABELS, uid, WEEK_ORDER } from '../../../src/lib/planner';
+import { isOwner } from '../../../src/lib/owner';
+import { DAY_SHORT, Focus, FOCUS_LABELS, PlanSession, SPLIT_LABELS, uid, WEEK_ORDER } from '../../../src/lib/planner';
 import { useStore } from '../../../src/lib/store';
 import { A, C, F, R } from '../../../src/lib/theme';
 
@@ -17,9 +18,20 @@ function isoOf(d: Date) {
 
 /** The whole training week, the plan notes, and rebuilding the plan. */
 export default function WeekScreen() {
-  const { plan, regeneratePlan, savePlan, logs } = useStore();
+  const { plan, regeneratePlan, savePlan, logs, session } = useStore();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  // The muscle group to lean towards when building or rebuilding. Starts from the plan's own focus.
+  const [picked, setPicked] = useState<Focus | null>(null);
+  const focus: Focus = picked ?? plan?.data.focus ?? (isOwner(session) ? 'chest' : 'none');
+  const focusChips = (
+    <>
+      <P style={{ fontFamily: F.bodySemi }}>Focus muscle group</P>
+      <Row wrap>
+        {(Object.keys(FOCUS_LABELS) as Focus[]).map((k) => <Chip key={k} label={FOCUS_LABELS[k]} active={focus === k} onPress={() => setPicked(k)} />)}
+      </Row>
+    </>
+  );
   const now = new Date();
   const today = now.getDay();
 
@@ -41,7 +53,7 @@ export default function WeekScreen() {
   async function rebuild() {
     if (!(await confirm('Rebuild plan?', 'This creates a fresh plan from your profile and replaces any edits you made.', { confirmText: 'Rebuild' }))) return;
     setBusy(true);
-    try { await regeneratePlan(); } finally { setBusy(false); }
+    try { await regeneratePlan(undefined, focus); } finally { setBusy(false); }
   }
 
   async function addSession(day: number) {
@@ -60,7 +72,8 @@ export default function WeekScreen() {
     return (
       <Screen>
         <H1>No plan yet</H1>
-        <Button icon="sparkles" title="Build my plan" onPress={() => regeneratePlan()} />
+        {focusChips}
+        <Button icon="sparkles" title="Build my plan" onPress={() => regeneratePlan(undefined, focus)} />
       </Screen>
     );
   }
@@ -168,7 +181,8 @@ export default function WeekScreen() {
 
       <Card style={{ marginTop: 24 }}>
         <P style={{ fontFamily: F.bodySemi }}>Changed your schedule or gym?</P>
-        <P muted style={{ fontSize: 14 }}>Rebuild the plan from your profile. Manual edits will be replaced.</P>
+        <P muted style={{ fontSize: 14 }}>Rebuild the plan from your profile and the focus below. Manual edits will be replaced.</P>
+        {focusChips}
         <Row style={{ marginTop: 6 }}>
           <Button kind="secondary" small icon="refresh" tint={A.up} title="Rebuild plan" onPress={rebuild} loading={busy} />
           <Button kind="ghost" small icon="person-outline" title="Edit profile" onPress={() => router.push('/user/onboarding')} />
