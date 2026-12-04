@@ -45,6 +45,7 @@ function Ringing({ ring }: { ring: Ring }) {
   const { alarms } = useStore();
   const alarm = ring.alarmId ? alarms.find((a) => a.id === ring.alarmId) : undefined;
   const [retry, setRetry] = useState(0);
+  const [rebuzz, setRebuzz] = useState(0);
   const pulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -55,9 +56,12 @@ function Ringing({ ring }: { ring: Ring }) {
 
   useEffect(() => {
     const pattern = ALARM_VIBRATION[ring.vibration];
-    const stop = pattern ? startVibration(pattern) : () => {};
+    return pattern ? startVibration(pattern) : undefined;
+  }, [rebuzz]);
+
+  useEffect(() => {
     const t = setTimeout(() => stopRing(ring), GIVE_UP_MS);
-    return () => { clearTimeout(t); stop(); };
+    return () => clearTimeout(t);
   }, []);
 
   useEffect(() => {
@@ -90,6 +94,17 @@ function Ringing({ ring }: { ring: Ring }) {
               <Ionicons name="volume-high-outline" size={16} color={C.muted} />
               <Text style={s.small}>{soundLabel(ring.soundId)} · No sound? Tap here</Text>
             </Pressable>
+          )}
+          {Platform.OS === 'web' && ring.vibration !== 'none' && canVibrate() && (
+            <>
+              <Pressable onPress={() => setRebuzz((n) => n + 1)} accessibilityRole="button" style={(st) => [s.soundBtn, smooth, hovered(st) && { backgroundColor: C.card2 }]}>
+                <Ionicons name="phone-portrait-outline" size={16} color={C.muted} />
+                <Text style={s.small}>No buzz? Tap here</Text>
+              </Pressable>
+              {rebuzz > 0 && (
+                <Text style={[s.small, { textAlign: 'center', maxWidth: 320 }]}>Still nothing? Chrome stays still when the phone is on silent or Do Not Disturb, or when touch or media vibration is off in your phone's vibration settings.</Text>
+              )}
+            </>
           )}
           {ring.vibration !== 'none' && !canVibrate() && (
             <Text style={[s.small, { textAlign: 'center', maxWidth: 320 }]}>This browser cannot vibrate. Vibration works in the Forge Android app, and in Chrome on an Android phone.</Text>
