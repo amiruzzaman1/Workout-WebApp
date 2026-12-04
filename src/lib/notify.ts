@@ -7,8 +7,9 @@
 // the Forge tab is open somewhere (it can be in the background or minimised, that is fine, just not fully closed).
 // Keeping the tab open is the honest limit of a notification with no server behind it; a closer phone-like result
 // would need a small backend sending real push notifications, which this app does not have.
-import { Platform } from 'react-native';
-import { playSound, soundFileName } from './alarmSounds';
+import { AppState, Platform } from 'react-native';
+import { soundFileName, soundSeconds } from './alarmSounds';
+import { endRing, isHandled, Ring, ringFromData, startRing } from './ringing';
 
 const isNative = Platform.OS === 'android' || Platform.OS === 'ios';
 // expo-notifications only on native: it has no real scheduler on web, so it is never imported there.
@@ -31,8 +32,15 @@ export async function initNotifications() {
   if (!handlerSet) {
     handlerSet = true;
     Notifications.setNotificationHandler({
-      handleNotification: async () => ({ shouldShowAlert: true, shouldPlaySound: false, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true }),
+      // shouldPlaySound false makes expo-notifications post the notification as silent, no sound and no vibration,
+      // so it must stay true. The channel decides what is actually heard (the silent ones have none).
+      handleNotification: async (n: any) => {
+        const r = ringFromData(n?.request?.content?.title ?? 'Alarm', n?.request?.content?.data);
+        const quiet = !!r && isHandled(r.key); // a repeat of an alarm the app is already ringing
+        return { shouldShowAlert: !quiet, shouldPlaySound: !quiet, shouldSetBadge: false, shouldShowBanner: !quiet, shouldShowList: true };
+      },
     });
+    watchRings();
   }
   // High importance puts it above the fold at the top of the notification panel, with a heads up banner.
   await Notifications.setNotificationChannelAsync('reminders', {
@@ -61,6 +69,11 @@ export async function initNotifications() {
   // same stream the stock Clock app's alarms use; bypassDnd only actually does anything once the user has
   // separately granted this app "Do Not Disturb access" in system settings, which nothing here prompts for
   // since Android has no normal runtime permission dialog for it, only harmless otherwise.
+  // A channel can never be changed once made, so the first set of alarm channels is removed and replaced.
+  try {
+    const old = await Notifications.getNotificationChannelsAsync();
+    await Promise.all(old.filter((c: any) => String(c.id).startsWith('alarm-')).map((c: any) => Notifications.deleteNotificationChannelAsync(c.id)));
+  } catch { /* nothing to remove */ }
   for (const [key, pattern] of Object.entries(ALARM_VIBRATION)) {
     for (const sound of [true, false]) {
       await Notifications.setNotificationChannelAsync(alarmChannelId(key as AlarmVibration, sound), {
@@ -137,12 +150,13 @@ export function onNotificationAction(handler: (actionId: string, data?: Record<s
 }
 
 export type AlarmVibration = 'none' | 'short' | 'double' | 'long';
-const ALARM_VIBRATION: Record<AlarmVibration, number[] | null> = {
-  none: null, short: [0, 250], double: [0, 150, 120, 150], long: [0, 900],
+/** Wait, buzz, wait, buzz, in milliseconds. */
+export const ALARM_VIBRATION: Record<AlarmVibration, number[] | null> = {
+  none: null, short: [0, 500, 250, 500, 250, 500], double: [0, 200, 150, 200, 600, 200, 150, 200, 600, 200, 150, 200], long: [0, 1500, 500, 1500, 500, 1500],
 };
 export function alarmChannelId(vibration: AlarmVibration, sound: boolean, soundId?: string | null): string {
-  if (sound && soundId && soundId !== 'default') return `alarm-${vibration}-${soundId}`;
-  return `alarm-${vibration}-${sound ? 'sound' : 'silent'}`;
+  if (sound && soundId && soundId !== 'default') return `alarm2-${vibration}-${soundId}`;
+  return `alarm2-${vibration}-${sound ? 'sound' : 'silent'}`;
 }
 
 /** A picked alarm sound needs its own channel (Android only takes sound from the channel), made the first time it is
@@ -184,21 +198,26 @@ export function hasPermission(): boolean {
 // Pending web timers, so a reschedule of the same id replaces the old one instead of piling up.
 const webTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-function showWebNotification(title: string, body: string, tag?: string) {
-  if (typeof window === 'undefined' || Notification.permission !== 'granted') return;
+function showWebNotification(title: string, body: string, tag?: string): Notification | null {
+  if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return null;
   try {
-    new Notification(title, { body, tag, silent: !!tag });
+    const n = new Notification(title, { body, tag, silent: !!tag });
+    n.onclick = () => { window.focus(); n.close(); };
+    return n;
   } catch {
-    /* some browsers in some contexts refuse this quietly; nothing more to do */
+    return null; /* some browsers in some contexts refuse this quietly; nothing more to do */
   }
 }
+
+// The browser notification of each web alarm that is ringing, so Stop can close it.
+const webRings = new Map<string, Notification>();
 
 /** Shows right away, no scheduling. */
 export function notifyNow(title: string, body: string) {
   if (getBreakEnd()) return; // on a break
   if (isNative) {
     if (!channelReady) return;
-    Notifications.scheduleNotificationAsync({ content: { title, body }, trigger: null }).catch(() => {});
+    Notifications.scheduleNotificationAsync({ content: { title, body }, trigger: { channelId: 'reminders' } }).catch(() => {});
   } else {
     showWebNotification(title, body);
   }
@@ -228,8 +247,10 @@ export function scheduleAt(id: string, when: Date, title: string, body: string, 
     if (!channelReady) return;
     Notifications.scheduleNotificationAsync({
       identifier: id,
-      content: { title, body, channelId, ...(categoryId ? { categoryIdentifier: categoryId } : null), ...(data ? { data } : null) },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when },
+      content: { title, body, ...(categoryId ? { categoryIdentifier: categoryId } : null), ...(data ? { data } : null) },
+      // The channel belongs on the trigger: put in the content it is ignored, and everything lands silently on a
+      // fallback channel.
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when, channelId },
     }).catch(() => {});
   } else {
     // setTimeout tops out at about 24 days; past that, this would fire straight away, so cap it and let the
@@ -247,33 +268,79 @@ export function scheduleAt(id: string, when: Date, title: string, body: string, 
 export const MAX_ALARM_REPEATS = 6;
 
 /** An alarm "ringing" a few times is not one native concept on Android, there is no "repeat this sound and
- *  vibration N times" option, so this posts the same notification N times a few seconds apart instead, each
- *  one triggering the channel's sound and vibration pattern on its own. `whens` can be several upcoming days, so a
- *  daily alarm keeps going for the next week even if the app is never opened. Scheduling the same id again (the
- *  alarm changed, or it is just being refreshed) replaces every earlier copy first. On the web the picked sound is
- *  played by the page when each one goes off (a browser notification cannot carry a custom sound). */
+ *  vibration N times" option, so this posts the same notification N times, spaced by the length of the sound, each
+ *  one playing the channel's sound and vibration once. `whens` can be several upcoming days, so a daily alarm keeps
+ *  going for the next week even if the app is never opened. Scheduling the same id again (the alarm changed, or it
+ *  is just being refreshed) replaces every earlier copy first. While the app is open (always, on the web) the same
+ *  data also brings up the ringing screen, which loops the sound and vibration until Stop or Snooze. */
 export function scheduleAlarmAt(
   id: string, whens: Date | Date[], title: string, body: string, channelId: string, repeatCount: number,
-  extra?: { vibration: AlarmVibration; soundId?: string | null; snooze?: number | null; alarmId?: string },
+  extra: { vibration: AlarmVibration; sound: boolean; soundId?: string | null; snooze?: number | null; alarmId?: string },
   force = false,
 ) {
   const list = (Array.isArray(whens) ? whens : [whens]).filter((d) => d.getTime() > Date.now() && (force || !inBreak(d)));
-  const category = extra?.alarmId ? (extra.snooze ? CATEGORY.alarmSnooze : CATEGORY.alarmPlain) : undefined;
+  const category = extra.snooze && extra.alarmId ? CATEGORY.alarmSnooze : CATEGORY.alarmPlain;
+  const gap = extra.sound ? soundSeconds(extra.soundId) + 1 : 5;
   (async () => {
     await cancelAlarmAtAsync(id);
-    if (isNative && extra?.soundId && extra.soundId !== 'default') await ensureAlarmChannel(extra.vibration, extra.soundId).catch(() => {});
-    list.forEach((when, n) => {
-      for (let i = 0; i < repeatCount; i++) {
-        const at = new Date(when.getTime() + i * 3000);
-        const key = `${id}-${n}-${i}`;
-        if (isNative) scheduleAt(key, at, title, body, channelId, category, extra?.alarmId ? { alarmId: extra.alarmId, n, snooze: extra.snooze ?? null } : undefined, force);
-        else {
-          const ms = Math.min(at.getTime() - Date.now(), 2000000000);
-          webTimers.set(key, setTimeout(() => { webTimers.delete(key); showWebNotification(title, body); if (i === 0) playSound(extra?.soundId); }, ms));
-        }
+    if (isNative && extra.sound && extra.soundId && extra.soundId !== 'default') await ensureAlarmChannel(extra.vibration, extra.soundId).catch(() => {});
+    for (const when of list) {
+      const data = { ring: id, at: when.getTime(), vibration: extra.vibration, sound: extra.sound, soundId: extra.soundId ?? null, snooze: extra.snooze ?? null, alarmId: extra.alarmId };
+      // Ids carry the moment, not a position in the list: a refresh while one rings must not hand its id to tomorrow's.
+      const key = `${id}-${Math.floor(when.getTime() / 1000)}`;
+      if (isNative) {
+        for (let i = 0; i < repeatCount; i++) scheduleAt(`${key}-${i}`, new Date(when.getTime() + i * gap * 1000), title, body, channelId, category, data, force);
+      } else {
+        const ms = Math.min(when.getTime() - Date.now(), 2000000000);
+        webTimers.set(`${key}-0`, setTimeout(() => {
+          webTimers.delete(`${key}-0`);
+          const ring = ringFromData(title, data);
+          if (!ring) return;
+          startRing(ring);
+          const n = showWebNotification(title, 'Open Forge to stop the alarm', ring.key);
+          if (n) webRings.set(ring.key, n);
+        }, ms));
       }
-    });
+    }
   })();
+}
+
+/** Stops one ringing: closes the ringing screen, cancels the copies still to come and clears its notifications
+ *  (which also cuts their sound off). Tomorrow's ring of the same alarm is left alone. */
+export async function stopRing(r: Ring) {
+  endRing(r.key);
+  const prefix = `${r.key}-`;
+  webRings.get(r.key)?.close();
+  webRings.delete(r.key);
+  await cancelByPrefix(prefix);
+  if (isNative) {
+    try {
+      const shown = await Notifications.getPresentedNotificationsAsync();
+      await Promise.all(shown.filter((n: any) => String(n.request.identifier).startsWith(prefix)).map((n: any) => Notifications.dismissNotificationAsync(n.request.identifier)));
+    } catch { /* nothing to clear */ }
+  }
+}
+
+// How long after it was due an alarm still counts as ringing when you open the app.
+const STILL_RINGING_MS = 10 * 60_000;
+
+/** Android: brings up the ringing screen when an alarm arrives with the app open, when its notification is tapped,
+ *  or when the app is opened while one is still sitting in the notification shade. */
+function watchRings() {
+  const from = (n: any, delayMs: number) => {
+    const r = ringFromData(n?.request?.content?.title ?? 'Alarm', n?.request?.content?.data, delayMs);
+    if (r && Date.now() - r.at < STILL_RINGING_MS) startRing(r);
+  };
+  Notifications.addNotificationReceivedListener((n: any) => {
+    const d = n?.request?.content?.data;
+    from(n, d?.sound === false ? 0 : soundSeconds(d?.soundId) * 1000); // let the alarm's own sound play through first
+  });
+  const tapped = (res: any) => { if (res?.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) from(res.notification, 0); };
+  Notifications.addNotificationResponseReceivedListener(tapped);
+  Notifications.getLastNotificationResponseAsync().then(tapped).catch(() => {});
+  const lookAtShade = () => Notifications.getPresentedNotificationsAsync().then((shown: any[]) => shown.forEach((n) => from(n, 0))).catch(() => {});
+  AppState.addEventListener('change', (s) => { if (s === 'active') setTimeout(lookAtShade, 600); });
+  setTimeout(lookAtShade, 600);
 }
 
 async function cancelAlarmAtAsync(id: string) {
@@ -306,8 +373,8 @@ export function startTimerNotification(title: string) {
     if (!channelReady) return;
     Notifications.scheduleNotificationAsync({
       identifier: TIMER_ID,
-      content: { title: 'Timer running', body: title, channelId: 'timer', sticky: true, autoDismiss: false },
-      trigger: null,
+      content: { title: 'Timer running', body: title, sticky: true, autoDismiss: false },
+      trigger: { channelId: 'timer' },
     }).catch(() => {});
   } else {
     showWebNotification('Timer running', title, TIMER_ID);
@@ -320,8 +387,8 @@ export function updateTimerNotification(title: string, elapsed: string) {
     if (!channelReady) return;
     Notifications.scheduleNotificationAsync({
       identifier: TIMER_ID,
-      content: { title: 'Timer running', body: `${title} · ${elapsed}`, channelId: 'timer', sticky: true, autoDismiss: false },
-      trigger: null,
+      content: { title: 'Timer running', body: `${title} · ${elapsed}`, sticky: true, autoDismiss: false },
+      trigger: { channelId: 'timer' },
     }).catch(() => {});
   } else {
     showWebNotification('Timer running', `${title} · ${elapsed}`, TIMER_ID);

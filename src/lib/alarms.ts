@@ -115,7 +115,7 @@ export function nextRing(a: Alarm): Date | null {
 }
 
 function ringExtra(a: Alarm, vibration: AlarmVibration) {
-  return { vibration, soundId: a.sound ? a.sound_id : null, snooze: a.snooze_minutes ?? null, alarmId: a.id };
+  return { vibration, sound: a.sound, soundId: a.sound ? a.sound_id : null, snooze: a.snooze_minutes ?? null, alarmId: a.id };
 }
 
 /** (Re)schedules every alarm for its coming days. Call this again whenever the list changes. */

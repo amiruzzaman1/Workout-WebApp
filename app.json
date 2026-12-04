@@ -23,12 +23,15 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.amiruzzaman.forge",
-      "versionCode": 10,
+      "versionCode": 11,
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.INTERNET"
+        "android.permission.INTERNET",
+        "android.permission.VIBRATE",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.USE_EXACT_ALARM"
       ]
     },
     "web": {
@@ -65,7 +68,12 @@
           "./assets/sounds/alarm_piano.wav",
           "./assets/sounds/alarm_siren.wav",
           "./assets/sounds/alarm_marimba.wav",
-          "./assets/sounds/alarm_powerup.wav"
+          "./assets/sounds/alarm_powerup.wav",
+          "./assets/sounds/alarm_wake_drive.wav",
+          "./assets/sounds/alarm_wake_rave.wav",
+          "./assets/sounds/alarm_wake_rock.wav",
+          "./assets/sounds/alarm_wake_battle.wav",
+          "./assets/sounds/alarm_wake_emergency.wav"
           ]
         }
       ],

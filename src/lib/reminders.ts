@@ -83,7 +83,8 @@ export function refreshReminders(reminders: Reminder[]) {
     if (!when) continue;
     const style = r.style ?? 'normal';
     if (style === 'alarm') {
-      scheduleAlarmAt(id, when, 'Reminder', r.title, alarmChannelId(r.vibration_pattern ?? 'short', true), r.repeat_count ?? 3);
+      const vibration = r.vibration_pattern ?? 'short';
+      scheduleAlarmAt(id, when, r.title, 'Reminder', alarmChannelId(vibration, true), r.repeat_count ?? 3, { vibration, sound: true });
     } else {
       scheduleAt(id, when, 'Reminder', r.title, style === 'silent' ? 'reminders-silent' : 'reminders');
     }

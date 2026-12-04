@@ -187,7 +187,7 @@ function AlarmForm({ initial, groups, defaultGroup, onCancel, onSave, onDelete }
                 </Pressable>
                 {snd.file != null && (
                   <Pressable
-                    onPress={() => { if (playing === snd.id) { stopSound(); setPlaying(null); } else { setSoundId(snd.id); playSound(snd.id); setPlaying(snd.id); setTimeout(() => setPlaying((p) => (p === snd.id ? null : p)), 4000); } }}
+                    onPress={() => { if (playing === snd.id) { stopSound(); setPlaying(null); } else { setSoundId(snd.id); playSound(snd.id); setPlaying(snd.id); setTimeout(() => setPlaying((p) => (p === snd.id ? null : p)), snd.secs * 1000); } }}
                     accessibilityRole="button" accessibilityLabel={`${playing === snd.id ? 'Stop' : 'Play'} ${snd.label}`} hitSlop={6}
                     style={(st) => [{ padding: 8, borderRadius: 999 }, smooth, hovered(st) && { backgroundColor: C.card2 }]}
                   >
@@ -197,7 +197,7 @@ function AlarmForm({ initial, groups, defaultGroup, onCancel, onSave, onDelete }
               </View>
             );
           })}
-          <Text style={s.metaSmall}>The sound plays in full when the alarm goes off. Picking a sound that is not the phone default needs the latest Forge app on Android; the web plays it while the page is open.</Text>
+          <Text style={s.metaSmall}>The wake up tracks are the loud ones. With Forge open, an alarm fills the screen and repeats until you tap Stop. With the app closed, Android plays the sound once for each ring, so pick more rings for heavy sleepers. New sounds need the latest Forge app on Android. On the web, keep the page open.</Text>
         </View>
       )}
 
