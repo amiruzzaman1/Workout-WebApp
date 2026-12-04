@@ -5,8 +5,9 @@
 // silent, the closest a plain Expo app can get to the stock Clock app's alarms without a full custom native
 // module (which would also be needed for its full screen lock face; dismissing one here works like
 // dismissing a notification, not like silencing a ringing alarm).
-import { AlarmVibration, alarmChannelId, cancelAlarmAt, getBreakEnd, scheduleAlarmAt } from './notify';
+import { AlarmVibration, alarmChannelId, cancelAlarmAt, getBreakEnd, scheduleAlarmAt, stopRing } from './notify';
 import { isoOf } from './onBreak';
+import { DEFAULT_SNOOZE, Ring } from './ringing';
 
 export type AlarmRepeat = 'once' | 'daily' | 'weekly';
 
@@ -27,7 +28,7 @@ export type Alarm = {
   enabled: boolean;
   /** One of ALARM_SOUNDS' ids in alarmSounds.ts. Missing or 'default' means the phone's own sound. */
   sound_id?: string;
-  /** Minutes the Snooze button waits before ringing again. Missing or null means no snooze button. */
+  /** Minutes the Snooze button waits before ringing again. Missing or null means DEFAULT_SNOOZE. */
   snooze_minutes?: number | null;
   /** Alarms with the same group name are managed together (Wake Up, Gym, ...). Missing means on its own. */
   group_name?: string | null;
@@ -115,7 +116,7 @@ export function nextRing(a: Alarm): Date | null {
 }
 
 function ringExtra(a: Alarm, vibration: AlarmVibration) {
-  return { vibration, sound: a.sound, soundId: a.sound ? a.sound_id : null, snooze: a.snooze_minutes ?? null, alarmId: a.id };
+  return { vibration, sound: a.sound, soundId: a.sound ? a.sound_id : null, snooze: a.snooze_minutes || DEFAULT_SNOOZE, alarmId: a.id };
 }
 
 /** (Re)schedules every alarm for its coming days. Call this again whenever the list changes. */
@@ -143,3 +144,14 @@ export function snoozeAlarm(a: Alarm, minutes: number) {
   const channelId = alarmChannelId(vibration, a.sound, a.sound_id);
   scheduleAlarmAt(`alarm-snooze-${a.id}`, new Date(Date.now() + minutes * 60_000), a.label || 'Alarm', `Snoozed for ${minutes} min`, channelId, a.repeat_count, ringExtra(a, vibration), true);
 }
+
+/** Snooze on whatever is ringing: stops it, then rings once more later. Works for reminders too, which have no
+ *  alarm behind them. */
+export async function snoozeRing(r: Ring, a?: Alarm) {
+  await stopRing(r); // first, so clearing this ring cannot catch the new one
+  if (a) return snoozeAlarm(a, r.snooze);
+  const id = r.ring.startsWith('snooze-') ? r.ring : `snooze-${r.ring}`;
+  const extra = { vibration: r.vibration, sound: r.sound, soundId: r.soundId, snooze: r.snooze };
+  scheduleAlarmAt(id, new Date(Date.now() + r.snooze * 60_000), r.title, `Snoozed for ${r.snooze} min`, alarmChannelId(r.vibration, r.sound, r.soundId), 3, extra, true);
+}
+

@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Animated, Easing, Modal, Platform, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
 import { loopSound, soundLabel } from '../lib/alarmSounds';
-import { snoozeAlarm } from '../lib/alarms';
+import { snoozeRing } from '../lib/alarms';
 import { ALARM_VIBRATION, stopRing } from '../lib/notify';
 import { currentRing, Ring, subscribeRing } from '../lib/ringing';
 import { useStore } from '../lib/store';
@@ -12,6 +12,13 @@ import { hovered, smooth } from './ui';
 
 // An alarm nobody answers gives up after this long.
 const GIVE_UP_MS = 10 * 60_000;
+
+/** Phones can buzz from a website only in some browsers (not on iPhone), and computers have nothing to buzz with. */
+function canVibrate(): boolean {
+  if (Platform.OS !== 'web') return true;
+  if (typeof window === 'undefined') return false;
+  return !!(navigator as any).vibrate && !!window.matchMedia?.('(pointer: coarse)').matches;
+}
 
 /** Loops the vibration until the returned function is called. Browsers: only some (Chrome on Android) can. */
 function startVibration(pattern: number[]): () => void {
@@ -28,7 +35,7 @@ function startVibration(pattern: number[]): () => void {
   return () => { clearInterval(t); try { nav.vibrate(0); } catch { /* nothing buzzing */ } };
 }
 
-/** The full screen that appears while an alarm is going off: big Stop, and Snooze when the alarm has one. */
+/** The full screen that appears while an alarm is going off: big Snooze and Stop. */
 export function AlarmRinging() {
   const ring = useSyncExternalStore(subscribeRing, currentRing, currentRing);
   return ring ? <Ringing key={ring.key} ring={ring} /> : null;
@@ -68,12 +75,6 @@ function Ringing({ ring }: { ring: Ring }) {
     return () => { gone = true; loop?.stop(); };
   }, []);
 
-  async function snooze() {
-    if (!alarm || !ring.snooze) return;
-    await stopRing(ring); // first, so clearing this ring cannot catch the new one
-    snoozeAlarm(alarm, ring.snooze);
-  }
-
   const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] });
   return (
     <Modal visible animationType="fade" onRequestClose={() => stopRing(ring)} statusBarTranslucent>
@@ -90,14 +91,15 @@ function Ringing({ ring }: { ring: Ring }) {
               <Text style={s.small}>{soundLabel(ring.soundId)} · No sound? Tap here</Text>
             </Pressable>
           )}
+          {ring.vibration !== 'none' && !canVibrate() && (
+            <Text style={[s.small, { textAlign: 'center', maxWidth: 320 }]}>This browser cannot vibrate. Vibration works in the Forge Android app, and in Chrome on an Android phone.</Text>
+          )}
         </View>
         <View style={{ gap: 12, width: '100%', maxWidth: 420 }}>
-          {!!ring.snooze && !!alarm && (
-            <Pressable onPress={snooze} accessibilityRole="button" accessibilityLabel={`Snooze ${ring.snooze} minutes`} style={(st) => [s.btn, s.snooze, smooth, hovered(st) && { backgroundColor: C.card2 }]}>
-              <Ionicons name="moon-outline" size={22} color={C.text} />
-              <Text style={s.btnText}>Snooze {ring.snooze} min</Text>
-            </Pressable>
-          )}
+          <Pressable onPress={() => snoozeRing(ring, alarm)} accessibilityRole="button" accessibilityLabel={`Snooze ${ring.snooze} minutes`} style={(st) => [s.btn, s.snooze, smooth, hovered(st) && { backgroundColor: C.card2 }]}>
+            <Ionicons name="moon-outline" size={22} color={C.text} />
+            <Text style={s.btnText}>Snooze {ring.snooze} min</Text>
+          </Pressable>
           <Pressable onPress={() => stopRing(ring)} accessibilityRole="button" accessibilityLabel="Stop alarm" style={(st) => [s.btn, s.stop, smooth, hovered(st) && { opacity: 0.85 }]}>
             <Ionicons name="stop" size={24} color="#000" />
             <Text style={[s.btnText, { color: '#000' }]}>Stop</Text>

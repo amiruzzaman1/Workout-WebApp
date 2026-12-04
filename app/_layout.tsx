@@ -12,7 +12,7 @@ import { AlarmRinging } from '../src/components/AlarmRinging';
 import { ConfirmHost } from '../src/components/ConfirmHost';
 import { Loading } from '../src/components/ui';
 import { AiRuntimeProvider } from '../src/lib/aiRuntime';
-import { snoozeAlarm } from '../src/lib/alarms';
+import { snoozeRing } from '../src/lib/alarms';
 import { ACTION, initNotifications, onNotificationAction, stopRing } from '../src/lib/notify';
 import { todayISO } from '../src/lib/progress';
 import { ringFromData } from '../src/lib/ringing';
@@ -44,7 +44,8 @@ function NotificationActions() {
           // The notification's own buttons: stop this ringing, and for Snooze ring again after the alarm's time.
           const ring = ringFromData('Alarm', data);
           if (!ring) break;
-          stopRing(ring).then(() => { if (actionId === ACTION.snooze && alarm) snoozeAlarm(alarm, alarm.snooze_minutes ?? 10); });
+          if (actionId === ACTION.snooze) snoozeRing(ring, alarm);
+          else stopRing(ring);
           break;
         }
         case ACTION.addWater: {

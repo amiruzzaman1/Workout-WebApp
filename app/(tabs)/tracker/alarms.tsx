@@ -5,6 +5,7 @@ import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View 
 import { Alarm, AlarmRepeat, isSkipping, nextRing, REPEAT_LABEL, SNOOZE_CHOICES, testAlarm, toggleSkipChanges, VIBRATION_LABEL } from '../../../src/lib/alarms';
 import { BreakCard } from '../../../src/components/BreakCard';
 import { dayText } from '../../../src/lib/onBreak';
+import { DEFAULT_SNOOZE } from '../../../src/lib/ringing';
 import { ALARM_SOUNDS, playSound, soundLabel, stopSound } from '../../../src/lib/alarmSounds';
 import { CalendarModal } from '../../../src/components/CalendarModal';
 import { TimeField } from '../../../src/components/TimeField';
@@ -111,7 +112,7 @@ function AlarmForm({ initial, groups, defaultGroup, onCancel, onSave, onDelete }
   const [group, setGroup] = useState<string>(initial?.group_name ?? (defaultGroup && defaultGroup !== '__new__' ? defaultGroup : ''));
   const [newGroup, setNewGroup] = useState('');
   const [makingGroup, setMakingGroup] = useState(defaultGroup === '__new__');
-  const [snooze, setSnooze] = useState<number | null>(initial?.snooze_minutes ?? null);
+  const [snooze, setSnooze] = useState<number>(initial?.snooze_minutes || DEFAULT_SNOOZE);
   const [customSnooze, setCustomSnooze] = useState(initial?.snooze_minutes && !SNOOZE_CHOICES.includes(initial.snooze_minutes) ? String(initial.snooze_minutes) : '');
   const [vibrate, setVibrate] = useState(initial?.vibrate ?? true);
   const [pattern, setPattern] = useState<Exclude<AlarmVibration, 'none'>>(initial?.vibration_pattern ?? 'short');
@@ -212,13 +213,12 @@ function AlarmForm({ initial, groups, defaultGroup, onCancel, onSave, onDelete }
         </Row>
       )}
 
-      <Label>Snooze button</Label>
+      <Label>Snooze time</Label>
       <Row wrap style={{ gap: 6 }}>
-        <Chip label="None" active={snooze == null} onPress={() => { setSnooze(null); setCustomSnooze(''); }} />
         {SNOOZE_CHOICES.map((m) => <Chip key={m} label={`${m} min`} active={snooze === m} onPress={() => { setSnooze(m); setCustomSnooze(''); }} />)}
-        <Chip label="Your own" active={snooze != null && !SNOOZE_CHOICES.includes(snooze)} onPress={() => { const n = Number(customSnooze) || 7; setSnooze(n); setCustomSnooze(String(n)); }} />
+        <Chip label="Your own" active={!SNOOZE_CHOICES.includes(snooze)} onPress={() => { const n = Number(customSnooze) || 7; setSnooze(n); setCustomSnooze(String(n)); }} />
       </Row>
-      {snooze != null && !SNOOZE_CHOICES.includes(snooze) && (
+      {!SNOOZE_CHOICES.includes(snooze) && (
         <Row style={{ gap: 8, alignItems: 'center' }}>
           <View style={{ width: 90 }}>
             <Input value={customSnooze} keyboardType="number-pad" accessibilityLabel="Snooze minutes"
@@ -227,7 +227,7 @@ function AlarmForm({ initial, groups, defaultGroup, onCancel, onSave, onDelete }
           <Text style={s.meta}>minutes (1 to 120)</Text>
         </Row>
       )}
-      {snooze != null && <Text style={s.metaSmall}>The notification gets a Snooze button that rings it again after {snooze} min, and a Stop button.</Text>}
+      <Text style={s.metaSmall}>Snooze on the ringing screen and the notification rings it again after {snooze} min.</Text>
 
       <Label>Group (optional)</Label>
       <Row wrap style={{ gap: 6 }}>

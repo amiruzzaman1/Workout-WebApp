@@ -3,6 +3,9 @@
 // screen with Stop and Snooze, and loops the sound and vibration until one of them is pressed.
 import type { AlarmVibration } from './notify';
 
+/** What Snooze waits when an alarm has no time of its own (and for reminders). */
+export const DEFAULT_SNOOZE = 5;
+
 export type Ring = {
   /** One ringing: the schedule id plus the moment it was due, shared by every repeated copy of it. */
   key: string;
@@ -14,7 +17,7 @@ export type Ring = {
   sound: boolean;
   soundId?: string | null;
   vibration: AlarmVibration;
-  snooze?: number | null;
+  snooze: number;
   /** Wait this long before the app's own loop starts, while the notification's sound is still playing. */
   delayMs: number;
 };
@@ -24,7 +27,7 @@ export function ringFromData(title: string, data: any, delayMs = 0): Ring | null
   if (!data?.ring || !data?.at) return null;
   return {
     key: `${data.ring}-${Math.floor(data.at / 1000)}`, ring: data.ring, at: data.at, title, alarmId: data.alarmId,
-    sound: data.sound !== false, soundId: data.soundId ?? null, vibration: data.vibration ?? 'short', snooze: data.snooze ?? null, delayMs,
+    sound: data.sound !== false, soundId: data.soundId ?? null, vibration: data.vibration ?? 'short', snooze: data.snooze || DEFAULT_SNOOZE, delayMs,
   };
 }
 

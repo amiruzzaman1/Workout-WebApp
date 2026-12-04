@@ -100,7 +100,7 @@ export async function initNotifications() {
 // below, and where ai.tsx and the root layout call it) is the honest, working version of a one tap button.
 export const CATEGORY = {
   logNudge: 'log-nudge', workoutNudge: 'workout-nudge', weighInNudge: 'weighin-nudge',
-  photoNudge: 'photo-nudge', coachNudge: 'coach-nudge', alarmSnooze: 'alarm-snooze', alarmPlain: 'alarm-plain',
+  photoNudge: 'photo-nudge', coachNudge: 'coach-nudge', alarm: 'alarm-snooze',
 } as const;
 export const ACTION = {
   addWater: 'add_water', openFood: 'open_food', openWorkout: 'open_workout',
@@ -124,11 +124,8 @@ async function setupActionCategories() {
   await Notifications.setNotificationCategoryAsync(CATEGORY.coachNudge, [
     { identifier: ACTION.openChat, buttonTitle: 'Ask my coach' },
   ]);
-  await Notifications.setNotificationCategoryAsync(CATEGORY.alarmSnooze, [
+  await Notifications.setNotificationCategoryAsync(CATEGORY.alarm, [
     { identifier: ACTION.snooze, buttonTitle: 'Snooze' },
-    { identifier: ACTION.stopAlarm, buttonTitle: 'Stop' },
-  ]);
-  await Notifications.setNotificationCategoryAsync(CATEGORY.alarmPlain, [
     { identifier: ACTION.stopAlarm, buttonTitle: 'Stop' },
   ]);
 }
@@ -279,7 +276,6 @@ export function scheduleAlarmAt(
   force = false,
 ) {
   const list = (Array.isArray(whens) ? whens : [whens]).filter((d) => d.getTime() > Date.now() && (force || !inBreak(d)));
-  const category = extra.snooze && extra.alarmId ? CATEGORY.alarmSnooze : CATEGORY.alarmPlain;
   const gap = extra.sound ? soundSeconds(extra.soundId) + 1 : 5;
   (async () => {
     await cancelAlarmAtAsync(id);
@@ -289,7 +285,7 @@ export function scheduleAlarmAt(
       // Ids carry the moment, not a position in the list: a refresh while one rings must not hand its id to tomorrow's.
       const key = `${id}-${Math.floor(when.getTime() / 1000)}`;
       if (isNative) {
-        for (let i = 0; i < repeatCount; i++) scheduleAt(`${key}-${i}`, new Date(when.getTime() + i * gap * 1000), title, body, channelId, category, data, force);
+        for (let i = 0; i < repeatCount; i++) scheduleAt(`${key}-${i}`, new Date(when.getTime() + i * gap * 1000), title, body, channelId, CATEGORY.alarm, data, force);
       } else {
         const ms = Math.min(when.getTime() - Date.now(), 2000000000);
         webTimers.set(`${key}-0`, setTimeout(() => {
