@@ -15,11 +15,9 @@ import { useCoachStyle } from '../../../src/lib/coachStyle';
 import { refreshTodayNotifications } from '../../../src/lib/dailyNotifications';
 import { getExercise } from '../../../src/lib/exercises';
 import { groupColor, sessionGroups } from '../../../src/lib/groups';
-import { refreshAlarms } from '../../../src/lib/alarms';
 import { checkGoalMilestone, checkStreakMilestone } from '../../../src/lib/milestones';
 import { initNotifications, requestNotifyPermission } from '../../../src/lib/notify';
 import { applyBreak } from '../../../src/lib/onBreak';
-import { refreshReminders } from '../../../src/lib/reminders';
 import { JETTS_NEWTOWN_TEMPLATE } from '../../../src/data/machines';
 import { isOwner } from '../../../src/lib/owner';
 import { GYM_VERSION, PlanSession, repairPlan, uid } from '../../../src/lib/planner';
@@ -98,8 +96,6 @@ export default function DashboardScreen() {
         name: (profile?.display_name ?? '').trim().split(/\s+/)[0] || 'champ',
         daysSinceLastWeighIn, daysSinceLastPhoto, daysSinceAnyLog,
       });
-      refreshReminders(reminders);
-      refreshAlarms(alarms);
     });
   }, [foodEntries, todayUndone, reminders, alarms, dayStreak, loggedSomethingToday, daysSinceLastWeighIn, coachContext.waterPct, coachContext.proteinPct, sleep, coachStyle, profile?.break_until, questsLeft, daysSinceLastPhoto, daysSinceAnyLog, plan, loggedDates]);
 

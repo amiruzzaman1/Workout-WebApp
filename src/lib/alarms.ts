@@ -124,7 +124,8 @@ export function refreshAlarms(alarms: Alarm[]) {
   for (const a of alarms) {
     const id = `alarm-${a.id}`;
     const whens = upcomingOccurrences(a);
-    if (!whens.length) { cancelAlarmAt(id); continue; }
+    if (!a.enabled) { cancelAlarmAt(id); continue; }
+    // With nothing to come (a once alarm that is ringing or done) this still runs, to clear anything out of date.
     const vibration: AlarmVibration = a.vibrate ? a.vibration_pattern : 'none';
     const channelId = alarmChannelId(vibration, a.sound, a.sound_id);
     scheduleAlarmAt(id, whens, a.label || 'Alarm', 'Tap to open Forge', channelId, a.repeat_count, ringExtra(a, vibration));

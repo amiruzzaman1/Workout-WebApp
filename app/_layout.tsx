@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { AlarmRinging } from '../src/components/AlarmRinging';
+import { AlarmScheduler } from '../src/components/AlarmScheduler';
 import { ConfirmHost } from '../src/components/ConfirmHost';
 import { Loading } from '../src/components/ui';
 import { AiRuntimeProvider } from '../src/lib/aiRuntime';
@@ -97,6 +98,7 @@ function Gate() {
       </Stack>
       <ConfirmHost />
       <AlarmRinging />
+      <AlarmScheduler />
       {!ready && (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
           <Loading />

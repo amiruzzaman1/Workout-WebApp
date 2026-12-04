@@ -74,18 +74,17 @@ export function nextOccurrence(r: Reminder, from = new Date()): Date | null {
 export function refreshReminders(reminders: Reminder[]) {
   for (const r of reminders) {
     const id = `reminder-${r.id}`;
-    // Clear both kinds first: switching a reminder between alarm and the others must not leave the old one behind.
+    const style = r.style ?? 'normal';
+    // Clear the other kind first: switching a reminder between alarm and the others must not leave the old one behind.
     cancelScheduled(id);
-    cancelAlarmAt(id);
+    if (style !== 'alarm') cancelAlarmAt(id);
     // On a break, work out the next time after the break so it is already waiting when the break ends.
     const brk = getBreakEnd();
     const when = nextOccurrence(r, brk ?? new Date());
-    if (!when) continue;
-    const style = r.style ?? 'normal';
     if (style === 'alarm') {
       const vibration = r.vibration_pattern ?? 'short';
-      scheduleAlarmAt(id, when, r.title, 'Reminder', alarmChannelId(vibration, true), r.repeat_count ?? 3, { vibration, sound: true });
-    } else {
+      scheduleAlarmAt(id, when ? [when] : [], r.title, 'Reminder', alarmChannelId(vibration, true), r.repeat_count ?? 3, { vibration, sound: true });
+    } else if (when) {
       scheduleAt(id, when, 'Reminder', r.title, style === 'silent' ? 'reminders-silent' : 'reminders');
     }
   }

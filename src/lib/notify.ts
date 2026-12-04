@@ -35,8 +35,11 @@ export async function initNotifications() {
       // shouldPlaySound false makes expo-notifications post the notification as silent, no sound and no vibration,
       // so it must stay true. The channel decides what is actually heard (the silent ones have none).
       handleNotification: async (n: any) => {
-        const r = ringFromData(n?.request?.content?.title ?? 'Alarm', n?.request?.content?.data);
-        const quiet = !!r && isHandled(r.key); // a repeat of an alarm the app is already ringing
+        const d = n?.request?.content?.data;
+        const r = ringFromData(n?.request?.content?.title ?? 'Alarm', d);
+        // A repeat of an alarm the app is already ringing stays quiet. The first copy always sounds: Android does
+        // not promise whether this runs before or after the listener that brings up the ringing screen.
+        const quiet = !!r && d.copy > 0 && isHandled(r.key);
         return { shouldShowAlert: !quiet, shouldPlaySound: !quiet, shouldSetBadge: false, shouldShowBanner: !quiet, shouldShowList: true };
       },
     });
@@ -140,7 +143,9 @@ export function onNotificationAction(handler: (actionId: string, data?: Record<s
   if (!isNative) return () => {};
   const dataOf = (r: any) => r?.notification?.request?.content?.data as Record<string, any> | undefined;
   Notifications.getLastNotificationResponseAsync().then((r: any) => {
-    if (r) handler(r.actionIdentifier, dataOf(r));
+    if (!r) return;
+    handler(r.actionIdentifier, dataOf(r));
+    if (r.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) Notifications.clearLastNotificationResponseAsync?.();
   }).catch(() => {});
   const sub = Notifications.addNotificationResponseReceivedListener((r: any) => handler(r.actionIdentifier, dataOf(r)));
   return () => sub.remove();
@@ -277,15 +282,17 @@ export function scheduleAlarmAt(
 ) {
   const list = (Array.isArray(whens) ? whens : [whens]).filter((d) => d.getTime() > Date.now() && (force || !inBreak(d)));
   const gap = extra.sound ? soundSeconds(extra.soundId) + 1 : 5;
-  (async () => {
-    await cancelAlarmAtAsync(id);
+  inTurn(id, async () => {
+    // Everything still to come is replaced, except the rest of a ringing that has already started: opening the app
+    // while an alarm rings reschedules everything, and that must not cut it short.
+    await cancelByPrefix(id + '-', (rest) => { const m = /^(\d{9,})-\d+$/.exec(rest); return !!m && Number(m[1]) * 1000 <= Date.now(); });
     if (isNative && extra.sound && extra.soundId && extra.soundId !== 'default') await ensureAlarmChannel(extra.vibration, extra.soundId).catch(() => {});
     for (const when of list) {
       const data = { ring: id, at: when.getTime(), vibration: extra.vibration, sound: extra.sound, soundId: extra.soundId ?? null, snooze: extra.snooze ?? null, alarmId: extra.alarmId };
       // Ids carry the moment, not a position in the list: a refresh while one rings must not hand its id to tomorrow's.
       const key = `${id}-${Math.floor(when.getTime() / 1000)}`;
       if (isNative) {
-        for (let i = 0; i < repeatCount; i++) scheduleAt(`${key}-${i}`, new Date(when.getTime() + i * gap * 1000), title, body, channelId, CATEGORY.alarm, data, force);
+        for (let i = 0; i < repeatCount; i++) scheduleAt(`${key}-${i}`, new Date(when.getTime() + i * gap * 1000), title, body, channelId, CATEGORY.alarm, { ...data, copy: i }, force);
       } else {
         const ms = Math.min(when.getTime() - Date.now(), 2000000000);
         webTimers.set(`${key}-0`, setTimeout(() => {
@@ -298,7 +305,13 @@ export function scheduleAlarmAt(
         }, ms));
       }
     }
-  })();
+  });
+}
+
+// Scheduling is a cancel followed by new posts; two of those for one alarm must not run over each other.
+const turns = new Map<string, Promise<unknown>>();
+function inTurn(id: string, job: () => Promise<void>) {
+  turns.set(id, (turns.get(id) ?? Promise.resolve()).then(job).catch(() => {}));
 }
 
 /** Stops one ringing: closes the ringing screen, cancels the copies still to come and clears its notifications
@@ -339,24 +352,40 @@ function watchRings() {
   setTimeout(lookAtShade, 600);
 }
 
-async function cancelAlarmAtAsync(id: string) {
-  await cancelByPrefix(id + '-');
-}
-
-/** Cancels every scheduled notification whose id starts with this text (the several copies of one alarm, say). */
-export async function cancelByPrefix(prefix: string) {
+/** Cancels every scheduled notification whose id starts with this text (the several copies of one alarm, say),
+ *  except those `keep` says to leave, given the part of the id after the prefix. */
+export async function cancelByPrefix(prefix: string, keep?: (rest: string) => boolean) {
+  const doomed = (id: string) => id.startsWith(prefix) && !keep?.(id.slice(prefix.length));
   if (isNative) {
     try {
       const all = await Notifications.getAllScheduledNotificationsAsync();
-      await Promise.all(all.filter((n: any) => String(n.identifier).startsWith(prefix)).map((n: any) => Notifications.cancelScheduledNotificationAsync(n.identifier)));
+      await Promise.all(all.filter((n: any) => doomed(String(n.identifier))).map((n: any) => Notifications.cancelScheduledNotificationAsync(n.identifier)));
     } catch { /* nothing to clear */ }
   } else {
-    for (const [k, t] of [...webTimers.entries()]) if (k.startsWith(prefix)) { clearTimeout(t); webTimers.delete(k); }
+    for (const [k, t] of [...webTimers.entries()]) if (doomed(k)) { clearTimeout(t); webTimers.delete(k); }
   }
 }
 
+/** Cancels everything still to come for this schedule id, a ringing under way included. */
 export function cancelAlarmAt(id: string) {
-  cancelAlarmAtAsync(id);
+  inTurn(id, () => cancelByPrefix(id + '-'));
+}
+
+const OWNED = /^(?:snooze-)?(alarm-snooze|alarm-test|alarm|reminder)-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
+
+/** Clears whatever is still scheduled for alarms and reminders that no longer exist (deleted here or on another
+ *  device). Only call this with lists that really loaded: an empty list means "you have none". */
+export async function cancelOrphans(alarmIds: string[], reminderIds: string[]) {
+  const alive = new Set([...alarmIds, ...reminderIds]);
+  const orphan = (id: string) => { const m = OWNED.exec(id); return !!m && !alive.has(m[2]); };
+  if (isNative) {
+    try {
+      const all = await Notifications.getAllScheduledNotificationsAsync();
+      await Promise.all(all.filter((n: any) => orphan(String(n.identifier))).map((n: any) => Notifications.cancelScheduledNotificationAsync(n.identifier)));
+    } catch { /* try again next time */ }
+  } else {
+    for (const [k, t] of [...webTimers.entries()]) if (orphan(k)) { clearTimeout(t); webTimers.delete(k); }
+  }
 }
 
 // ---------------- the running timer's own ongoing notification ----------------

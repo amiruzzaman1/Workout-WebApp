@@ -8,6 +8,7 @@ import { GymVisit, LogRow, todayISO } from './progress';
 import { OWNER_EMAIL } from './owner';
 import { Recipe } from './recipes';
 import { Alarm } from './alarms';
+import { cancelAlarmAt, cancelScheduled } from './notify';
 import { CoachMessage, CoachStyle } from './coachStyle';
 import { ProgressPhoto } from './photos';
 import { Reminder } from './reminders';
@@ -63,6 +64,8 @@ type Store = {
   updateReminder: (id: string, ch: Partial<Reminder>) => Promise<void>;
   deleteReminder: (id: string) => Promise<void>;
   alarms: Alarm[];
+  /** True once alarms and reminders both came back from the database, so an empty list really means none. */
+  schedulesLoaded: boolean;
   addAlarm: (row: Omit<Alarm, 'id'>) => Promise<Alarm>;
   updateAlarm: (id: string, ch: Partial<Alarm>) => Promise<void>;
   deleteAlarm: (id: string) => Promise<void>;
@@ -201,6 +204,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [alarms, setAlarms] = useState<Alarm[]>([]);
+  const [schedulesLoaded, setSchedulesLoaded] = useState(false);
   const [progressPhotos, setProgressPhotos] = useState<ProgressPhoto[]>([]);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [coachMessages, setCoachMessages] = useState<CoachMessage[]>([]);
@@ -225,6 +229,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setTasks([]);
       setReminders([]);
       setAlarms([]);
+      setSchedulesLoaded(false);
       setProgressPhotos([]);
       setRecipes([]);
       setCoachMessages([]);
@@ -253,10 +258,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     ]);
     setRecipes(((rc.data ?? []) as any[]).map((r) => ({ ...r, servings: Number(r.servings), cooked_g: r.cooked_g == null ? null : Number(r.cooked_g), items: r.items ?? [] })));
     setTasks((tk.data ?? []) as TaskItem[]);
-    const { data: rmData } = await supabase.from('reminders').select('*').order('created_at', { ascending: true });
+    const { data: rmData, error: rmError } = await supabase.from('reminders').select('*').order('created_at', { ascending: true });
     setReminders((rmData ?? []) as Reminder[]);
-    const { data: alData } = await supabase.from('alarms').select('*').order('created_at', { ascending: true });
+    const { data: alData, error: alError } = await supabase.from('alarms').select('*').order('created_at', { ascending: true });
     setAlarms((alData ?? []) as Alarm[]);
+    setSchedulesLoaded(!rmError && !alError);
     const { data: ppData } = await supabase.from('progress_photos').select('id,day,note,created_at').order('day', { ascending: false });
     setProgressPhotos((ppData ?? []) as ProgressPhoto[]);
     // Before schema v19 is run the table does not exist; that error just leaves the plan unticked.
@@ -612,6 +618,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteReminder = useCallback(async (id: string) => {
     setReminders((l) => l.filter((r) => r.id !== id));
+    cancelScheduled(`reminder-${id}`);
+    for (const k of [`reminder-${id}`, `snooze-reminder-${id}`]) cancelAlarmAt(k);
     const { error } = await supabase.from('reminders').delete().eq('id', id);
     if (error) throw new Error(error.message);
   }, []);
@@ -682,12 +690,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const updateAlarm = useCallback(async (id: string, ch: Partial<Alarm>) => {
     setAlarms((l) => l.map((a) => (a.id === id ? { ...a, ...ch } : a)));
+    if (ch.enabled === false) cancelAlarmAt(`alarm-snooze-${id}`); // off means off, a waiting snooze included
     const { error } = await supabase.from('alarms').update(ch).eq('id', id);
     if (error) throw new Error(error.message);
   }, []);
 
   const deleteAlarm = useCallback(async (id: string) => {
     setAlarms((l) => l.filter((a) => a.id !== id));
+    for (const k of ['alarm', 'alarm-snooze', 'alarm-test']) cancelAlarmAt(`${k}-${id}`);
     const { error } = await supabase.from('alarms').delete().eq('id', id);
     if (error) throw new Error(error.message);
   }, []);
@@ -760,7 +770,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const value: Store = {
     ready, session, profile, plan, customExercises, equipment, logs, addLog, updateLog, deleteLog, visits, activeVisit, startVisit, endVisit,
     foodEntries, myFoods, water, addFoodEntry, updateFoodEntry, deleteFoodEntry, saveFood, sharedFoods, addSharedFood, updateSharedFood, setWater, date, setDate,
-    sleep, activities, saveSleep, addActivity, updateActivity, deleteActivity, tasks, addTask, updateTask, deleteTask, reminders, addReminder, updateReminder, deleteReminder, alarms, addAlarm, updateAlarm, deleteAlarm, recipes, saveRecipe, deleteRecipe, refreshActivities, weights, logWeight, deleteWeight,
+    sleep, activities, saveSleep, addActivity, updateActivity, deleteActivity, tasks, addTask, updateTask, deleteTask, reminders, addReminder, updateReminder, deleteReminder, alarms, schedulesLoaded, addAlarm, updateAlarm, deleteAlarm, recipes, saveRecipe, deleteRecipe, refreshActivities, weights, logWeight, deleteWeight,
     saveProfile, uploadAvatar, removeAvatar, progressPhotos, addProgressPhoto, deleteProgressPhoto, signProgressPhotos, savePlan, regeneratePlan, toggleEquipment, setEquipment, addCustomExercise, signOut,
     coachMessages, loadCoachMessages, addCoachMessage, careerDone, setCareerTask, foodMeasures, saveFoodMeasure, deleteFoodMeasure,
   };
